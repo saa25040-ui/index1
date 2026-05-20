@@ -1,0 +1,1774 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ブロスタ風：ソロ・サバイバル</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #1e293b; user-select: none; touch-action: none; }
+        canvas { display: block; }
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        
+        .team-score { font-family: 'Impact', sans-serif; text-shadow: 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000; }
+        
+        /* 仮想ジョイスティック用 */
+        .joystick-zone { pointer-events: auto; }
+    </style>
+</head>
+<body>
+
+    <!-- キャラクター選択画面 -->
+    <div id="char-select" class="absolute inset-0 bg-slate-900 flex flex-col items-center justify-center z-50 pointer-events-auto overflow-y-auto py-10">
+        <h1 class="text-4xl md:text-5xl font-black text-white mb-2 team-score text-blue-400 mt-10 md:mt-0">SELECT BRAWLER</h1>
+        
+        <!-- トロフィー表示 -->
+        <div class="text-yellow-400 text-2xl md:text-3xl font-bold mb-6 drop-shadow-lg flex items-center gap-2 bg-black/40 px-6 py-2 rounded-full border-2 border-yellow-500/50">
+            <span>🏆</span> <span id="menu-trophy" class="team-score">0</span>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-6 p-2 max-w-4xl">
+            <div class="bg-slate-800 p-4 md:p-6 rounded-xl border-4 border-blue-500 cursor-pointer hover:scale-105 hover:bg-slate-700 transition-all w-40 md:w-48 shadow-lg" onclick="startGame(0)">
+                <h2 class="text-xl md:text-2xl font-bold text-blue-400 text-center mb-1">Shelly</h2>
+                <p class="text-white text-xs md:text-sm text-center">バランス型<br><span class="text-gray-400 text-[10px] md:text-xs">散弾 / 貫通弾</span></p>
+            </div>
+            <div class="bg-slate-800 p-4 md:p-6 rounded-xl border-4 border-purple-500 cursor-pointer hover:scale-105 hover:bg-slate-700 transition-all w-40 md:w-48 shadow-lg" onclick="startGame(1)">
+                <h2 class="text-xl md:text-2xl font-bold text-purple-400 text-center mb-1">Colt</h2>
+                <p class="text-white text-xs md:text-sm text-center">スナイパー型<br><span class="text-gray-400 text-[10px] md:text-xs">長射程3連射</span></p>
+            </div>
+            <div class="bg-slate-800 p-4 md:p-6 rounded-xl border-4 border-orange-500 cursor-pointer hover:scale-105 hover:bg-slate-700 transition-all w-40 md:w-48 shadow-lg" onclick="startGame(2)">
+                <h2 class="text-xl md:text-2xl font-bold text-orange-400 text-center mb-1">Bull</h2>
+                <p class="text-white text-xs md:text-sm text-center">タンク型<br><span class="text-gray-400 text-[10px] md:text-xs">高HP / 近接散弾</span></p>
+            </div>
+            
+            <!-- 新キャラクター -->
+            <div class="bg-slate-800 p-4 md:p-6 rounded-xl border-4 border-sky-500 cursor-pointer hover:scale-105 hover:bg-slate-700 transition-all w-40 md:w-48 shadow-lg" onclick="startGame(3)">
+                <h2 class="text-xl md:text-2xl font-bold text-sky-400 text-center mb-1">Brock</h2>
+                <p class="text-white text-xs md:text-sm text-center">爆発型<br><span class="text-gray-400 text-[10px] md:text-xs">ロケット / 広範囲</span></p>
+            </div>
+            <div class="bg-slate-800 p-4 md:p-6 rounded-xl border-4 border-green-500 cursor-pointer hover:scale-105 hover:bg-slate-700 transition-all w-40 md:w-48 shadow-lg" onclick="startGame(4)">
+                <h2 class="text-xl md:text-2xl font-bold text-green-400 text-center mb-1">El Primo</h2>
+                <p class="text-white text-xs md:text-sm text-center">近接タンク<br><span class="text-gray-400 text-[10px] md:text-xs">連続パンチ / 大ジャンプ</span></p>
+            </div>
+            <div class="bg-slate-800 p-4 md:p-6 rounded-xl border-4 border-gray-400 cursor-pointer hover:scale-105 hover:bg-slate-700 transition-all w-40 md:w-48 shadow-lg" onclick="startGame(5)">
+                <h2 class="text-xl md:text-2xl font-bold text-gray-400 text-center mb-1">Crow</h2>
+                <p class="text-white text-xs md:text-sm text-center">毒アサシン<br><span class="text-gray-400 text-[10px] md:text-xs">毒ダガー / 継続ダメージ</span></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ゲーム描画用キャンバス -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- UIレイヤー -->
+    <div id="ui-layer" class="hidden flex flex-col justify-between">
+        <!-- スコアボード -->
+        <div class="flex justify-between items-start p-4 w-full">
+            
+            <!-- プレイ中のトロフィー表示 -->
+            <div class="flex flex-col items-center">
+                <div class="bg-yellow-600 border-4 border-yellow-800 rounded-lg px-4 py-2 flex items-center gap-2 shadow-lg">
+                    <span class="text-xl">🏆</span>
+                    <span id="game-trophy" class="text-white text-3xl team-score">0</span>
+                </div>
+                <div class="text-yellow-400 font-bold text-sm mt-1">TROPHIES</div>
+            </div>
+
+            <!-- モードと残り生存者数 -->
+            <div class="flex flex-col items-center">
+                <div class="text-white font-bold bg-black/50 px-4 py-1 rounded-full text-sm border border-gray-500/50 shadow-lg">
+                    💀 10人ソロ・サバイバル 💀
+                </div>
+                <div class="mt-2 text-white font-bold text-xl drop-shadow-md bg-black/40 px-6 py-1 rounded-full border border-red-500/30">
+                    残り生存者: <span id="alive-score" class="text-red-400 text-3xl mx-1 team-score">10</span> 人
+                </div>
+            </div>
+
+            <!-- レイアウトバランス用の空スペース -->
+            <div class="w-24"></div>
+        </div>
+
+        <!-- コントロールヒントと必殺技ボタン -->
+        <div class="flex justify-end md:justify-between items-end p-4 mb-4 w-full">
+            <div class="hidden md:block bg-black/40 text-white/80 p-3 rounded-lg text-sm border border-white/10 shadow-lg pointer-events-none">
+                <p class="font-bold mb-1 border-b border-white/20 pb-1">操作方法 (PC)</p>
+                <p><kbd class="bg-gray-700 px-1 rounded">W</kbd><kbd class="bg-gray-700 px-1 rounded">A</kbd><kbd class="bg-gray-700 px-1 rounded">S</kbd><kbd class="bg-gray-700 px-1 rounded">D</kbd> : 移動</p>
+                <p><kbd class="bg-gray-700 px-1 rounded">マウス</kbd> : エイム</p>
+                <p><kbd class="bg-gray-700 px-1 rounded text-yellow-300">B</kbd> or <kbd class="bg-gray-700 px-1 rounded">左クリック</kbd> : 攻撃</p>
+                <p><kbd class="bg-gray-700 px-1 rounded">Space</kbd> : 必殺技 (満タン時)</p>
+            </div>
+            
+            <!-- プレイヤー用 UI -->
+            <div class="flex items-center gap-4 pointer-events-auto z-10 relative">
+                <div id="super-btn" class="w-20 h-20 rounded-full border-4 border-gray-600 bg-gray-800/80 flex items-center justify-center opacity-50 transition-all duration-200 cursor-pointer">
+                    <div class="text-yellow-400 font-bold text-center leading-tight pointer-events-none">
+                        <span id="super-text" class="text-sm">SUPER</span><br>
+                        <span id="super-percent">0%</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- ゲームオーバー/リザルト画面 -->
+        <div id="result-screen" class="hidden absolute inset-0 bg-black/80 flex flex-col items-center justify-center pointer-events-auto backdrop-blur-sm z-50">
+            <h1 id="result-title" class="text-7xl font-black mb-4 team-score">RANK</h1>
+            <p id="result-desc" class="text-xl text-white mb-8 text-center">結果</p>
+            <button onclick="location.reload()" class="bg-yellow-500 hover:bg-yellow-400 text-black font-bold py-4 px-8 rounded-full text-xl shadow-[0_6px_0_#b45309] active:shadow-[0_0px_0_#b45309] active:translate-y-1 transition-all">
+                次へ
+            </button>
+        </div>
+    </div>
+
+<script>
+/**
+ * ゲームエンジン & ロジック
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- データ保存（トロフィー） ---
+let totalTrophies = parseInt(localStorage.getItem('brawlTrophies')) || 0;
+
+function updateTrophyUI() {
+    if(document.getElementById('menu-trophy')) document.getElementById('menu-trophy').innerText = totalTrophies;
+    if(document.getElementById('game-trophy')) document.getElementById('game-trophy').innerText = totalTrophies;
+}
+updateTrophyUI(); // 初期化
+
+// --- 定数 ---
+const TILE_SIZE = 60;
+const MAP_COLS = 41; // マップを大幅に拡大 (10人対応)
+const MAP_ROWS = 41;
+const MAP_W = MAP_COLS * TILE_SIZE;
+const MAP_H = MAP_ROWS * TILE_SIZE;
+
+let brawlerIdCounter = 0;
+
+const BRAWLER_TYPES = {
+    SHELLY: { id: 0, name: "Shelly", hp: 3600, speed: 2.5, colorBlue: '#3b82f6', colorRed: '#ef4444', range: 300, reload: 1200 },
+    COLT:   { id: 1, name: "Colt",   hp: 2800, speed: 2.5, colorBlue: '#8b5cf6', colorRed: '#d946ef', range: 450, reload: 1400 },
+    BULL:   { id: 2, name: "Bull",   hp: 5000, speed: 3.0, colorBlue: '#0ea5e9', colorRed: '#f97316', range: 200, reload: 1000 },
+    BROCK:  { id: 3, name: "Brock",  hp: 2400, speed: 2.5, colorBlue: '#0ea5e9', colorRed: '#dc2626', range: 450, reload: 1800 },
+    PRIMO:  { id: 4, name: "Primo",  hp: 6000, speed: 3.2, colorBlue: '#22c55e', colorRed: '#b91c1c', range: 150, reload: 800 },
+    CROW:   { id: 5, name: "Crow",   hp: 2400, speed: 3.5, colorBlue: '#374151', colorRed: '#1f2937', range: 400, reload: 1000 }
+};
+
+// --- 入力状態 ---
+const keys = { w: false, a: false, s: false, d: false, space: false, b: false };
+const mouse = { x: 0, y: 0, worldX: 0, worldY: 0, leftDown: false, rightDown: false };
+
+// --- タッチ入力状態 ---
+const touches = {
+    left: { id: null, baseX: 0, baseY: 0, curX: 0, curY: 0, active: false },
+    right: { id: null, baseX: 0, baseY: 0, curX: 0, curY: 0, active: false }
+};
+let isTouchDevice = false;
+let shootRequested = false;
+let autoAimRequested = false;
+let superMode = false;
+
+window.addEventListener('keydown', e => {
+    const key = e.key.toLowerCase();
+    if(keys.hasOwnProperty(key)) keys[key] = true;
+    if(e.code === 'Space') keys.space = true;
+});
+window.addEventListener('keyup', e => {
+    const key = e.key.toLowerCase();
+    if(keys.hasOwnProperty(key)) keys[key] = false;
+    if(e.code === 'Space') keys.space = false;
+});
+window.addEventListener('mousemove', e => {
+    mouse.x = e.clientX;
+    mouse.y = e.clientY;
+});
+window.addEventListener('mousedown', e => {
+    if(e.button === 0) mouse.leftDown = true;
+    if(e.button === 2) mouse.rightDown = true;
+});
+window.addEventListener('mouseup', e => {
+    if(e.button === 0) mouse.leftDown = false;
+    if(e.button === 2) mouse.rightDown = false;
+});
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+// --- タッチイベントの処理 ---
+window.addEventListener('touchstart', e => {
+    if (e.target.closest('#char-select') || e.target.closest('button')) return;
+    if (e.target.id === 'super-btn' || e.target.closest('#super-btn')) return;
+    
+    e.preventDefault();
+    isTouchDevice = true;
+    for(let i=0; i<e.changedTouches.length; i++) {
+        let t = e.changedTouches[i];
+        if (t.clientX < window.innerWidth / 2) {
+            if (!touches.left.active) {
+                touches.left.active = true;
+                touches.left.id = t.identifier;
+                touches.left.baseX = t.clientX; touches.left.baseY = t.clientY;
+                touches.left.curX = t.clientX; touches.left.curY = t.clientY;
+            }
+        } else {
+            if (!touches.right.active) {
+                touches.right.active = true;
+                touches.right.id = t.identifier;
+                touches.right.baseX = t.clientX; touches.right.baseY = t.clientY;
+                touches.right.curX = t.clientX; touches.right.curY = t.clientY;
+            }
+        }
+    }
+}, {passive: false});
+
+window.addEventListener('touchmove', e => {
+    if (e.target.closest('#char-select') || e.target.closest('button') || e.target.id === 'super-btn') return;
+    e.preventDefault();
+    for(let i=0; i<e.changedTouches.length; i++) {
+        let t = e.changedTouches[i];
+        if (touches.left.active && touches.left.id === t.identifier) {
+            touches.left.curX = t.clientX; touches.left.curY = t.clientY;
+        }
+        if (touches.right.active && touches.right.id === t.identifier) {
+            touches.right.curX = t.clientX; touches.right.curY = t.clientY;
+        }
+    }
+}, {passive: false});
+
+function handleTouchEnd(e) {
+    for(let i=0; i<e.changedTouches.length; i++) {
+        let t = e.changedTouches[i];
+        if (touches.left.active && touches.left.id === t.identifier) {
+            touches.left.active = false;
+        }
+        if (touches.right.active && touches.right.id === t.identifier) {
+            touches.right.active = false;
+            let dx = touches.right.curX - touches.right.baseX;
+            let dy = touches.right.curY - touches.right.baseY;
+            if (Math.hypot(dx, dy) > 10) {
+                shootRequested = true; // ドラッグ後離して発射
+            } else {
+                autoAimRequested = true; // タップでオートエイム
+            }
+        }
+    }
+}
+
+window.addEventListener('touchend', e => {
+    if (e.target.closest('#char-select') || e.target.closest('button') || e.target.id === 'super-btn') return;
+    e.preventDefault();
+    handleTouchEnd(e);
+}, {passive: false});
+
+window.addEventListener('touchcancel', e => handleTouchEnd(e), {passive: false});
+
+// 必殺技ボタンのタッチ対応
+const superBtnEl = document.getElementById('super-btn');
+superBtnEl.addEventListener('touchstart', e => {
+    e.preventDefault(); e.stopPropagation();
+    if (playerBrawler && playerBrawler.superCharge >= playerBrawler.maxSuper) {
+        superMode = !superMode;
+        updateSuperUI();
+    }
+}, {passive: false});
+superBtnEl.addEventListener('click', e => {
+    if (!isTouchDevice && playerBrawler && playerBrawler.superCharge >= playerBrawler.maxSuper) {
+        superMode = !superMode;
+        updateSuperUI();
+    }
+});
+
+
+// --- ユーティリティ ---
+function distance(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
+function clamp(val, min, max) { return Math.max(min, Math.min(max, val)); }
+function circleRectCollide(cx, cy, cr, rx, ry, rw, rh) {
+    let testX = cx; let testY = cy;
+    if (cx < rx) testX = rx; else if (cx > rx + rw) testX = rx + rw;
+    if (cy < ry) testY = ry; else if (cy > ry + rh) testY = ry + rh;
+    let distX = cx - testX; let distY = cy - testY;
+    let dist = Math.sqrt((distX*distX) + (distY*distY));
+    return dist <= cr;
+}
+
+// 爆発処理関数（ロケットやジャンプ着地で使用）
+function createExplosion(ex, ey, radius, damage, breakWalls, owner) {
+    // エフェクト
+    for(let j=0; j<20; j++) {
+        particles.push(new Particle(ex + (Math.random()-0.5)*radius, ey + (Math.random()-0.5)*radius, '#ef4444', 6, 0.08));
+    }
+    for(let j=0; j<10; j++) {
+        particles.push(new Particle(ex + (Math.random()-0.5)*radius, ey + (Math.random()-0.5)*radius, '#facc15', 4, 0.1));
+    }
+
+    // ダメージ判定
+    for (let b of brawlers) {
+        if (b.team !== owner.team && !b.isDead && !b.isJumping) {
+            if (distance(ex, ey, b.x, b.y) < radius + b.radius) {
+                b.takeDamage(damage, owner);
+                if (owner.isPlayer && !breakWalls) { // 通常の爆発でゲージ増加
+                    owner.superCharge = Math.min(owner.maxSuper, owner.superCharge + 20);
+                    updateSuperUI();
+                }
+            }
+        }
+    }
+
+    // 壁破壊
+    if (breakWalls) {
+        for (let i = walls.length - 1; i >= 0; i--) {
+            let w = walls[i];
+            let cx = w.x + w.w/2;
+            let cy = w.y + w.h/2;
+            if (distance(ex, ey, cx, cy) < radius + TILE_SIZE/2) {
+                // マップの外枠は壊せない
+                if (w.x > 0 && w.x < MAP_W - TILE_SIZE && w.y > 0 && w.y < MAP_H - TILE_SIZE) {
+                    walls.splice(i, 1);
+                    for(let j=0; j<5; j++) particles.push(new Particle(cx, cy, '#94a3b8', 4));
+                }
+            }
+        }
+    }
+}
+
+
+// --- ゲーム状態 ---
+let camera = { x: 0, y: 0 };
+let gameTime = 0;
+let matchState = 'SELECT'; // SELECT, PLAYING, END
+
+let safeZoneWidth = 0;
+let safeZoneHeight = 0;
+
+let lastTime = 0;
+let accumulator = 0;
+const FIXED_DT = 1000 / 60;
+
+let brawlers = [];
+let projectiles = [];
+let walls = [];
+let bushes = [];
+let particles = [];
+let floatingTexts = [];
+let playerBrawler = null;
+
+// --- マップ自動生成 (プロシージャル生成) ---
+function initMap() {
+    walls = [];
+    bushes = [];
+    let layout = Array(MAP_ROWS).fill(0).map(() => Array(MAP_COLS).fill(0));
+
+    // 1. 外枠を壁で囲む
+    for(let r=0; r<MAP_ROWS; r++) {
+        for(let c=0; c<MAP_COLS; c++) {
+            if (r === 0 || r === MAP_ROWS-1 || c === 0 || c === MAP_COLS-1) {
+                layout[r][c] = 1; // 壁
+            }
+        }
+    }
+
+    // 2. ランダムな壁と草むらの塊（クラスター）を配置
+    // 壁や草の配置量をさらに大幅に削減（100 -> 45）し、広くてすっきりした戦場にします
+    for (let i=0; i<45; i++) {
+        let r = Math.floor(Math.random() * (MAP_ROWS - 4)) + 2;
+        let c = Math.floor(Math.random() * (MAP_COLS - 4)) + 2;
+        let type = Math.random() < 0.4 ? 1 : 2; // 1:壁(40%), 2:草むら(60%)
+        let w = Math.floor(Math.random() * 2) + 1; // 幅1〜2
+        let h = Math.floor(Math.random() * 2) + 1; // 高さ1〜2
+        
+        for (let rr=0; rr<h; rr++) {
+            for (let cc=0; cc<w; cc++) {
+                if (r+rr < MAP_ROWS-1 && c+cc < MAP_COLS-1) {
+                    layout[r+rr][c+cc] = type;
+                }
+            }
+        }
+    }
+
+    // 3. マップ中央付近はバトル用に開けておく
+    let cr = Math.floor(MAP_ROWS/2);
+    let cc = Math.floor(MAP_COLS/2);
+    for(let r=-5; r<=5; r++) {
+        for(let c=-5; c<=5; c++) {
+            layout[cr+r][cc+c] = 0;
+        }
+    }
+
+    // 配列のデータを実際のオブジェクトに変換
+    for(let r=0; r<MAP_ROWS; r++) {
+        for(let c=0; c<MAP_COLS; c++) {
+            if (layout[r][c] === 1) {
+                walls.push({x: c*TILE_SIZE, y: r*TILE_SIZE, w: TILE_SIZE, h: TILE_SIZE});
+            } else if (layout[r][c] === 2) {
+                bushes.push({x: c*TILE_SIZE, y: r*TILE_SIZE, w: TILE_SIZE, h: TILE_SIZE});
+            }
+        }
+    }
+}
+
+// --- クラス定義 ---
+
+class Brawler {
+    constructor(x, y, team, isPlayer = false, typeObj = BRAWLER_TYPES.SHELLY, name = "") {
+        this.id = brawlerIdCounter++;
+        this.x = x; this.y = y;
+        this.radius = 20;
+        this.typeObj = typeObj;
+        this.team = team; // 0: Player, 1: Bot1...
+        
+        this.color = isPlayer ? typeObj.colorBlue : typeObj.colorRed;
+        
+        this.isPlayer = isPlayer;
+        this.name = name;
+        
+        this.maxHp = typeObj.hp;
+        this.hp = this.maxHp;
+        this.speed = typeObj.speed;
+        
+        this.maxAmmo = 3;
+        this.ammo = 3;
+        this.reloadTime = typeObj.reload;
+        this.reloadTimer = 0;
+        
+        this.attackCooldown = 500;
+        this.lastAttackTime = 0;
+        
+        this.maxSuper = 100;
+        this.superCharge = 0;
+        
+        this.isDead = false;
+        this.poisonTimer = 1000;
+        
+        // --- 自動回復用パラメータ ---
+        this.healTimer = 0;
+        this.healIntervalTimer = 0;
+        this.healDelay = 3000; 
+        
+        // --- ジャンプ（Primo）用パラメータ ---
+        this.isJumping = false;
+        this.jumpTimer = 0;
+        this.jumpDuration = 800; // ms
+        this.jumpHeight = 0;
+        this.jumpStartX = 0; this.jumpStartY = 0;
+        this.jumpTargetX = 0; this.jumpTargetY = 0;
+
+        // --- 毒（Crow）用パラメータ ---
+        this.poisonedTicks = 0;
+        this.poisonDamageTimer = 0;
+
+        this.aimAngle = 0;
+        this.inBush = false;
+        this.visible = true;
+        
+        this.walkCycle = Math.random() * Math.PI * 2;
+        this.lastX = x;
+        this.lastY = y;
+        this.strafeAngle = Math.random() < 0.5 ? Math.PI/2 : -Math.PI/2;
+    }
+
+    update(dt) {
+        if (this.isDead) return;
+
+        // --- 毒状態の処理 ---
+        if (this.poisonedTicks > 0) {
+            this.poisonDamageTimer += dt;
+            if (this.poisonDamageTimer >= 1000) {
+                this.poisonDamageTimer -= 1000;
+                this.takeDamage(100, { name: 'Poison' }); // 毒の継続ダメージ
+                this.poisonedTicks--;
+            }
+            // 毒状態だと自動回復が阻害される
+            this.healTimer = 0;
+            
+            // 毒のエフェクト
+            if (Math.random() < 0.1) {
+                particles.push(new Particle(this.x + (Math.random()-0.5)*30, this.y - this.jumpHeight + (Math.random()-0.5)*30, '#a855f7', 2, 0.1));
+            }
+        }
+
+        // --- ジャンプの処理 ---
+        if (this.isJumping) {
+            this.jumpTimer += dt;
+            let progress = this.jumpTimer / this.jumpDuration;
+            if (progress >= 1) {
+                // 着地
+                this.x = this.jumpTargetX;
+                this.y = this.jumpTargetY;
+                this.isJumping = false;
+                this.jumpHeight = 0;
+                // 爆発ダメージ＆壁破壊
+                createExplosion(this.x, this.y, 150, 1500, true, this);
+            } else {
+                // 移動
+                this.x = this.jumpStartX + (this.jumpTargetX - this.jumpStartX) * progress;
+                this.y = this.jumpStartY + (this.jumpTargetY - this.jumpStartY) * progress;
+                // サインカーブで高さを計算
+                this.jumpHeight = Math.sin(progress * Math.PI) * 120;
+            }
+            return; // ジャンプ中は他の行動を行わない
+        }
+
+
+        // --- 自動回復処理 ---
+        if (this.hp < this.maxHp) {
+            this.healTimer += dt;
+            if (this.healTimer >= this.healDelay) {
+                this.healIntervalTimer -= dt;
+                if (this.healIntervalTimer <= 0) {
+                    let healAmount = Math.floor(this.maxHp * 0.13); 
+                    if (this.hp + healAmount > this.maxHp) healAmount = this.maxHp - this.hp;
+                    this.hp += healAmount;
+                    
+                    createFloatingText(`+${healAmount}`, this.x, this.y - 20, '#4ade80');
+                    for(let i=0; i<3; i++) particles.push(new Particle(this.x, this.y + 10, '#4ade80', 2, 0.03));
+                    
+                    this.healIntervalTimer = 1000;
+                }
+            }
+        } else {
+            this.healTimer = 0;
+            this.healIntervalTimer = 0;
+        }
+
+        if (this.ammo < this.maxAmmo) {
+            this.reloadTimer += dt;
+            if (this.reloadTimer >= this.reloadTime) {
+                this.ammo++;
+                this.reloadTimer = 0;
+            }
+        }
+
+        let dx = 0, dy = 0;
+        if (this.isPlayer) {
+            // キーボード移動
+            if (keys.w) dy -= 1;
+            if (keys.s) dy += 1;
+            if (keys.a) dx -= 1;
+            if (keys.d) dx += 1;
+            
+            // ジョイスティック移動
+            if (touches.left.active) {
+                let jx = touches.left.curX - touches.left.baseX;
+                let jy = touches.left.curY - touches.left.baseY;
+                let dist = Math.hypot(jx, jy);
+                if (dist > 5) {
+                    dx += jx / dist;
+                    dy += jy / dist;
+                }
+            }
+            
+            // エイム角度の更新
+            if (touches.right.active) {
+                let jx = touches.right.curX - touches.right.baseX;
+                let jy = touches.right.curY - touches.right.baseY;
+                if (Math.hypot(jx, jy) > 5) {
+                    this.aimAngle = Math.atan2(jy, jx);
+                }
+            } else if (!isTouchDevice) {
+                this.aimAngle = Math.atan2(mouse.worldY - this.y, mouse.worldX - this.x);
+            }
+            
+            // 攻撃入力の判定
+            let tryShoot = mouse.leftDown || keys.b || keys.space || mouse.rightDown || shootRequested || autoAimRequested;
+            
+            if (tryShoot) {
+                let useSuper = (keys.space || mouse.rightDown || superMode) && this.superCharge >= this.maxSuper;
+                
+                // オートエイム処理
+                if (autoAimRequested) {
+                    let closestEnemy = null;
+                    let enemyDist = Infinity;
+                    for (let b of brawlers) {
+                        if (b.team !== this.team && !b.isDead && b.visible && !b.isJumping) {
+                            let d = distance(this.x, this.y, b.x, b.y);
+                            if (d < enemyDist) {
+                                enemyDist = d;
+                                closestEnemy = b;
+                            }
+                        }
+                    }
+                    if (closestEnemy) {
+                        this.aimAngle = Math.atan2(closestEnemy.y - this.y, closestEnemy.x - this.x);
+                    }
+                    autoAimRequested = false;
+                }
+
+                let targetX = this.x + Math.cos(this.aimAngle) * 100;
+                let targetY = this.y + Math.sin(this.aimAngle) * 100;
+                
+                if (isTouchDevice || shootRequested) {
+                    this.tryShoot(targetX, targetY, useSuper);
+                    shootRequested = false;
+                } else {
+                    this.tryShoot(mouse.worldX, mouse.worldY, useSuper);
+                }
+            }
+        } else {
+            this.updateAI(dt);
+        }
+
+        if (dx !== 0 || dy !== 0) {
+            let len = Math.sqrt(dx*dx + dy*dy);
+            let moveX = (dx / len) * this.speed * (dt/(1000/60));
+            let moveY = (dy / len) * this.speed * (dt/(1000/60));
+            
+            this.moveWithCollision(moveX, moveY);
+            this.walkCycle += 0.2 * (dt/(1000/60));
+        }
+
+        // ガスダメージ判定
+        let sx = (MAP_W - safeZoneWidth) / 2;
+        let sy = (MAP_H - safeZoneHeight) / 2;
+        let isOutside = this.x < sx || this.x > sx + safeZoneWidth || this.y < sy || this.y > sy + safeZoneHeight;
+        
+        if (isOutside) {
+            this.poisonTimer += dt;
+            if (this.poisonTimer >= 1000) {
+                this.takeDamage(1000, { name: 'Poison Gas', color: '#22c55e', team: -1 });
+                this.poisonTimer = 0;
+            }
+        } else {
+            this.poisonTimer = 1000;
+        }
+
+        this.inBush = false;
+        for (let b of bushes) {
+            if (this.x > b.x && this.x < b.x + b.w && this.y > b.y && this.y < b.y + b.h) {
+                this.inBush = true;
+                break;
+            }
+        }
+
+        if (this.isPlayer) {
+            this.visible = true;
+        } else {
+            this.visible = true;
+            if (this.inBush) {
+                this.visible = false;
+                if (playerBrawler && !playerBrawler.isDead && distance(this.x, this.y, playerBrawler.x, playerBrawler.y) < TILE_SIZE * 2) {
+                    this.visible = true;
+                }
+            }
+        }
+        
+        // 過去座標の保存
+        this.lastX = this.x;
+        this.lastY = this.y;
+    }
+
+    moveWithCollision(mx, my) {
+        this.x += mx;
+        for (let w of walls) this.resolveWallCollision(w);
+        this.y += my;
+        for (let w of walls) this.resolveWallCollision(w);
+        
+        this.x = clamp(this.x, this.radius, MAP_W - this.radius);
+        this.y = clamp(this.y, this.radius, MAP_H - this.radius);
+    }
+
+    resolveWallCollision(w) {
+        if (circleRectCollide(this.x, this.y, this.radius, w.x, w.y, w.w, w.h)) {
+            let testX = this.x; let testY = this.y;
+            if (this.x < w.x) testX = w.x; else if (this.x > w.x + w.w) testX = w.x + w.w;
+            if (this.y < w.y) testY = w.y; else if (this.y > w.y + w.h) testY = w.y + w.h;
+            
+            let distX = this.x - testX; let distY = this.y - testY;
+            let dist = Math.sqrt((distX*distX) + (distY*distY));
+            if(dist === 0) return;
+            
+            let overlap = this.radius - dist;
+            this.x += (distX / dist) * overlap; this.y += (distY / dist) * overlap;
+        }
+    }
+
+    tryShoot(tx, ty, useSuper) {
+        let now = performance.now();
+        if (now - this.lastAttackTime < this.attackCooldown) return;
+        
+        // 攻撃すると自動回復リセット
+        this.healTimer = 0;
+        this.healIntervalTimer = 0;
+        
+        let angle = Math.atan2(ty - this.y, tx - this.x);
+
+        if (useSuper && this.superCharge >= this.maxSuper) {
+            
+            if (this.typeObj === BRAWLER_TYPES.SHELLY) {
+                projectiles.push(new Projectile(this.x, this.y, angle, this, true, { radius: 20, damage: 1500, maxLife: 30 }));
+            } else if (this.typeObj === BRAWLER_TYPES.COLT) {
+                projectiles.push(new Projectile(this.x, this.y, angle, this, true, { radius: 10, damage: 800, maxLife: 40, speed: 20 }));
+                let ox1 = this.x - Math.cos(angle)*30; let oy1 = this.y - Math.sin(angle)*30;
+                let ox2 = this.x - Math.cos(angle)*60; let oy2 = this.y - Math.sin(angle)*60;
+                projectiles.push(new Projectile(ox1, oy1, angle, this, true, { radius: 10, damage: 800, maxLife: 40, speed: 20 }));
+                projectiles.push(new Projectile(ox2, oy2, angle, this, true, { radius: 10, damage: 800, maxLife: 40, speed: 20 }));
+            } else if (this.typeObj === BRAWLER_TYPES.BULL) {
+                for(let i=0; i<8; i++) {
+                    let a = angle + (Math.PI / 4) * i;
+                    projectiles.push(new Projectile(this.x, this.y, a, this, true, { radius: 15, damage: 1000, maxLife: 15, speed: 10 }));
+                }
+            } else if (this.typeObj === BRAWLER_TYPES.BROCK) {
+                // 多数のロケットを絨毯爆撃
+                for(let i=0; i<6; i++) {
+                    setTimeout(() => {
+                        if(this.isDead) return;
+                        let spread = angle + (Math.random() - 0.5) * 0.5;
+                        projectiles.push(new Projectile(this.x, this.y, spread, this, true, { radius: 12, damage: 1000, maxLife: 35, speed: 18, isExplosive: true }));
+                    }, i * 150);
+                }
+            } else if (this.typeObj === BRAWLER_TYPES.PRIMO) {
+                // 大ジャンプ開始
+                this.isJumping = true;
+                this.jumpTimer = 0;
+                this.jumpStartX = this.x;
+                this.jumpStartY = this.y;
+                let dist = Math.min(distance(this.x, this.y, tx, ty), this.typeObj.range * 3);
+                this.jumpTargetX = this.x + Math.cos(angle) * dist;
+                this.jumpTargetY = this.y + Math.sin(angle) * dist;
+                this.jumpTargetX = clamp(this.jumpTargetX, TILE_SIZE, MAP_W - TILE_SIZE);
+                this.jumpTargetY = clamp(this.jumpTargetY, TILE_SIZE, MAP_H - TILE_SIZE);
+            } else if (this.typeObj === BRAWLER_TYPES.CROW) {
+                // 16方向に毒ダガーを放射
+                for(let i=0; i<16; i++) {
+                    let a = (Math.PI * 2 / 16) * i;
+                    projectiles.push(new Projectile(this.x, this.y, a, this, true, { radius: 8, damage: 600, maxLife: 20, speed: 20, isPoisonous: true }));
+                }
+            }
+
+            this.superCharge = 0;
+            this.lastAttackTime = now;
+            if(this.isPlayer) {
+                superMode = false;
+                updateSuperUI();
+            }
+            
+            if (!this.isJumping) {
+                this.x -= Math.cos(angle) * 10;
+                this.y -= Math.sin(angle) * 10;
+            }
+            
+        } else if (!useSuper && this.ammo > 0) {
+            
+            if (this.typeObj === BRAWLER_TYPES.SHELLY) {
+                for(let i=-1; i<=1; i++) {
+                    let spread = angle + (i * 0.15);
+                    projectiles.push(new Projectile(this.x, this.y, spread, this, false, { radius: 6, damage: 400, maxLife: 20 }));
+                }
+            } else if (this.typeObj === BRAWLER_TYPES.COLT) {
+                projectiles.push(new Projectile(this.x, this.y, angle, this, false, { radius: 5, damage: 400, maxLife: 30, speed: 18 }));
+                let ox1 = this.x - Math.cos(angle)*20; let oy1 = this.y - Math.sin(angle)*20;
+                let ox2 = this.x - Math.cos(angle)*40; let oy2 = this.y - Math.sin(angle)*40;
+                projectiles.push(new Projectile(ox1, oy1, angle, this, false, { radius: 5, damage: 400, maxLife: 30, speed: 18 }));
+                projectiles.push(new Projectile(ox2, oy2, angle, this, false, { radius: 5, damage: 400, maxLife: 30, speed: 18 }));
+            } else if (this.typeObj === BRAWLER_TYPES.BULL) {
+                for(let i=-2; i<=2; i++) {
+                    let spread = angle + (i * 0.2);
+                    projectiles.push(new Projectile(this.x, this.y, spread, this, false, { radius: 7, damage: 400, maxLife: 12, speed: 16 }));
+                }
+            } else if (this.typeObj === BRAWLER_TYPES.BROCK) {
+                // 爆発ロケット
+                projectiles.push(new Projectile(this.x, this.y, angle, this, false, { radius: 10, damage: 1200, maxLife: 35, speed: 14, isExplosive: true }));
+            } else if (this.typeObj === BRAWLER_TYPES.PRIMO) {
+                // 連続パンチ (時間差で4回短い弾を出す)
+                for(let i=0; i<4; i++) {
+                    setTimeout(() => {
+                        if(this.isDead || this.isJumping) return;
+                        projectiles.push(new Projectile(this.x, this.y, angle, this, false, { radius: 15, damage: 360, maxLife: 8, speed: 20, isPiercing: true }));
+                    }, i * 100);
+                }
+            } else if (this.typeObj === BRAWLER_TYPES.CROW) {
+                // 3方向毒ダガー
+                for(let i=-1; i<=1; i++) {
+                    let spread = angle + (i * 0.2);
+                    projectiles.push(new Projectile(this.x, this.y, spread, this, false, { radius: 5, damage: 300, maxLife: 25, speed: 20, isPoisonous: true }));
+                }
+            }
+
+            this.ammo--;
+            this.lastAttackTime = now;
+            this.reloadTimer = -300; 
+        }
+    }
+
+    takeDamage(amount, attacker) {
+        if (this.isDead || this.isJumping) return; // ジャンプ中は無敵
+        
+        // ダメージを受けると自動回復リセット
+        this.healTimer = 0;
+        this.healIntervalTimer = 0;
+        
+        this.hp -= amount;
+        createFloatingText(`-${amount}`, this.x, this.y, '#ef4444');
+        
+        if (this.hp <= 0) {
+            this.die();
+        } else if (this.inBush) {
+            this.visible = true;
+        }
+    }
+
+    die() {
+        this.isDead = true;
+        for(let i=0; i<8; i++) {
+            particles.push(new Particle(this.x, this.y, this.color));
+        }
+        checkWinCondition();
+    }
+
+    // --- AIロジック ---
+    updateAI(dt) {
+        if(!this.aiTimer) this.aiTimer = 0;
+        this.aiTimer += dt;
+        
+        if(this.aiTimer > 100) {
+            this.aiTimer = 0;
+            this.decideAITarget();
+        }
+
+        if(this.aiTargetX !== undefined && this.aiTargetY !== undefined) {
+            let dx = this.aiTargetX - this.x;
+            let dy = this.aiTargetY - this.y;
+            let dist = distance(this.x, this.y, this.aiTargetX, this.aiTargetY);
+            
+            if (dist > 5) {
+                let moveX = (dx / dist) * this.speed * (dt/(1000/60));
+                let moveY = (dy / dist) * this.speed * (dt/(1000/60));
+                this.moveWithCollision(moveX, moveY);
+                this.walkCycle += 0.2;
+            }
+
+            if (this.aiTargetEnemy && this.ammo > 0) {
+                // --- 偏差撃ち (Predictive Aiming) ---
+                let ex = this.aiTargetEnemy.x;
+                let ey = this.aiTargetEnemy.y;
+                
+                if (this.aiTargetEnemy.lastX !== undefined) {
+                    let evx = this.aiTargetEnemy.x - this.aiTargetEnemy.lastX;
+                    let evy = this.aiTargetEnemy.y - this.aiTargetEnemy.lastY;
+                    let distToEnemy = distance(this.x, this.y, ex, ey);
+                    
+                    let bulletSpeed = 15;
+                    if (this.typeObj === BRAWLER_TYPES.COLT) bulletSpeed = 20;
+                    if (this.typeObj === BRAWLER_TYPES.BULL) bulletSpeed = 16;
+                    if (this.typeObj === BRAWLER_TYPES.BROCK) bulletSpeed = 14;
+                    if (this.typeObj === BRAWLER_TYPES.PRIMO) bulletSpeed = 20;
+                    if (this.typeObj === BRAWLER_TYPES.CROW) bulletSpeed = 20;
+                    
+                    let leadFrames = distToEnemy / bulletSpeed;
+                    ex += evx * leadFrames * 0.8; 
+                    ey += evy * leadFrames * 0.8;
+                }
+
+                let aimInaccuracy = (Math.random() - 0.5) * 0.05;
+                this.aimAngle = Math.atan2(ey - this.y, ex - this.x) + aimInaccuracy;
+                let actualDist = distance(this.x, this.y, this.aiTargetEnemy.x, this.aiTargetEnemy.y);
+                
+                if (actualDist < this.typeObj.range * 1.1) {
+                     // --- 必殺技の的確な使用 ---
+                     let useSuper = false;
+                     if (this.superCharge >= this.maxSuper) {
+                         if (this.typeObj === BRAWLER_TYPES.BULL && actualDist < 120) useSuper = true;
+                         else if (this.typeObj === BRAWLER_TYPES.SHELLY && actualDist < 200) useSuper = true;
+                         else if (this.typeObj === BRAWLER_TYPES.COLT && actualDist < this.typeObj.range) useSuper = true;
+                         else if (this.typeObj === BRAWLER_TYPES.BROCK && actualDist < this.typeObj.range) useSuper = true;
+                         else if (this.typeObj === BRAWLER_TYPES.PRIMO && actualDist < 300) useSuper = true; // ジャンプで詰める
+                         else if (this.typeObj === BRAWLER_TYPES.CROW && actualDist < 200) useSuper = true;
+                     }
+                     
+                     this.tryShoot(ex, ey, useSuper);
+                }
+            } else {
+                 this.aimAngle = Math.atan2(dy, dx);
+            }
+        }
+    }
+
+    decideAITarget() {
+        this.aiTargetEnemy = null;
+
+        // ガスの外にいる場合は中央へ逃げる
+        let sx = (MAP_W - safeZoneWidth) / 2;
+        let sy = (MAP_H - safeZoneHeight) / 2;
+        let isOutside = this.x < sx || this.x > sx + safeZoneWidth || this.y < sy || this.y > sy + safeZoneHeight;
+
+        if (isOutside) {
+            this.aiTargetX = MAP_W / 2;
+            this.aiTargetY = MAP_H / 2;
+            return;
+        }
+
+        // --- 弾避け (Dodging) ---
+        let dodgeVecX = 0;
+        let dodgeVecY = 0;
+        for (let p of projectiles) {
+            if (p.owner.team !== this.team) {
+                let distToProj = distance(this.x, this.y, p.x, p.y);
+                if (distToProj < 200) {
+                    let pAngle = p.angle;
+                    let myAngleFromProj = Math.atan2(this.y - p.y, this.x - p.x);
+                    let angleDiff = Math.abs(myAngleFromProj - pAngle);
+                    if (angleDiff > Math.PI) angleDiff = Math.PI * 2 - angleDiff;
+                    
+                    if (angleDiff < Math.PI / 4) {
+                        let dodgeAngle = pAngle + (Math.random() < 0.5 ? Math.PI/2 : -Math.PI/2);
+                        dodgeVecX += Math.cos(dodgeAngle) * 150;
+                        dodgeVecY += Math.sin(dodgeAngle) * 150;
+                    }
+                }
+            }
+        }
+        
+        if (dodgeVecX !== 0 || dodgeVecY !== 0) {
+            this.aiTargetX = this.x + dodgeVecX;
+            this.aiTargetY = this.y + dodgeVecY;
+            this.aiTargetX = clamp(this.aiTargetX, TILE_SIZE, MAP_W - TILE_SIZE);
+            this.aiTargetY = clamp(this.aiTargetY, TILE_SIZE, MAP_H - TILE_SIZE);
+            return; 
+        }
+
+        let closestEnemy = null;
+        let enemyDist = Infinity;
+        for (let b of brawlers) {
+            if (b.team !== this.team && !b.isDead && b.visible && !b.isJumping) {
+                let eIsOutside = b.x < sx || b.x > sx + safeZoneWidth || b.y < sy || b.y > sy + safeZoneHeight;
+                if (eIsOutside) continue;
+
+                let d = distance(this.x, this.y, b.x, b.y);
+                if (d < enemyDist) {
+                    enemyDist = d;
+                    closestEnemy = b;
+                }
+            }
+        }
+
+        // ピンチ時は逃げる（ただし自動回復があるのでうまく隠れようとする）
+        if (this.hp < this.maxHp * 0.4 && closestEnemy) {
+            this.aiTargetX = this.x + (this.x - closestEnemy.x);
+            this.aiTargetY = this.y + (this.y - closestEnemy.y);
+            this.aiTargetX = clamp(this.aiTargetX, TILE_SIZE, MAP_W - TILE_SIZE);
+            this.aiTargetY = clamp(this.aiTargetY, TILE_SIZE, MAP_H - TILE_SIZE);
+            return;
+        }
+
+        if (closestEnemy) {
+            this.aiTargetEnemy = closestEnemy;
+            let optRange = this.typeObj.range;
+            let angleToEnemy = Math.atan2(closestEnemy.y - this.y, closestEnemy.x - this.x);
+            
+            if (Math.random() < 0.05) this.strafeAngle *= -1; 
+            
+            if (enemyDist > optRange * 0.8) {
+                let moveAngle = angleToEnemy + (Math.random() * 0.4 - 0.2);
+                this.aiTargetX = this.x + Math.cos(moveAngle) * 100;
+                this.aiTargetY = this.y + Math.sin(moveAngle) * 100;
+            } else if (enemyDist < optRange * 0.4 && this.typeObj !== BRAWLER_TYPES.BULL && this.typeObj !== BRAWLER_TYPES.PRIMO) {
+                // 近接キャラ以外は逃げる
+                let escapeAngle = angleToEnemy + Math.PI + (Math.random() * 0.4 - 0.2);
+                this.aiTargetX = this.x + Math.cos(escapeAngle) * 100;
+                this.aiTargetY = this.y + Math.sin(escapeAngle) * 100;
+            } else {
+                // ストレイフ
+                let strafeA = angleToEnemy + this.strafeAngle;
+                this.aiTargetX = this.x + Math.cos(strafeA) * 100;
+                this.aiTargetY = this.y + Math.sin(strafeA) * 100;
+            }
+        } else {
+            this.aiTargetX = MAP_W/2 + (Math.random() - 0.5) * 100;
+            this.aiTargetY = MAP_H/2 + (Math.random() - 0.5) * 100;
+        }
+        
+        this.aiTargetX = clamp(this.aiTargetX, TILE_SIZE, MAP_W - TILE_SIZE);
+        this.aiTargetY = clamp(this.aiTargetY, TILE_SIZE, MAP_H - TILE_SIZE);
+    }
+
+    draw(ctx) {
+        if (!this.visible || this.isDead) return;
+
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        
+        if (this.inBush && this.isPlayer) ctx.globalAlpha *= 0.6;
+
+        // 足元の影 (ジャンプ中は地面に残る)
+        ctx.save();
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = 'rgba(0,0,0,0.5)';
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        if (this.poisonedTicks > 0) ctx.fillStyle = 'rgba(168, 85, 247, 0.6)'; // 毒の時は影が紫っぽく
+        ctx.beginPath(); ctx.ellipse(0, this.radius, this.radius*0.8, this.radius*0.3, 0, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+
+        // ジャンプの高さ表現（パース）
+        if (this.isJumping) {
+            ctx.translate(0, -this.jumpHeight);
+            let scale = 1 + (this.jumpHeight / 200);
+            ctx.scale(scale, scale);
+        }
+
+        if (this.isPlayer) {
+            ctx.save();
+            ctx.rotate(this.aimAngle);
+            let isSuperAim = (keys.space || mouse.rightDown || superMode);
+            ctx.strokeStyle = isSuperAim && this.superCharge >= this.maxSuper ? 'rgba(250, 204, 21, 0.6)' : 'rgba(255, 255, 255, 0.3)';
+            
+            let showAim = isTouchDevice ? touches.right.active : true; 
+            
+            if (showAim) {
+                ctx.lineWidth = 18;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                if(isSuperAim && this.superCharge >= this.maxSuper) {
+                    ctx.lineTo(this.typeObj.range * 1.5, 0);
+                } else {
+                    ctx.lineTo(this.typeObj.range, 0);
+                }
+                ctx.stroke();
+                
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        ctx.rotate(this.aimAngle); 
+        
+        let bobbing = Math.sin(this.walkCycle) * 3;
+
+        // --- キャラクターの立体的な描画 ---
+        ctx.lineWidth = 2; 
+        ctx.strokeStyle = '#0f172a';
+
+        if (this.typeObj === BRAWLER_TYPES.SHELLY) {
+            // 紫のバンダナ
+            ctx.fillStyle = '#6b21a8'; 
+            ctx.beginPath();
+            ctx.arc(-this.radius*0.1, 0, this.radius*1.05, Math.PI*0.5, Math.PI*1.5);
+            ctx.fill(); ctx.stroke();
+
+            ctx.fillStyle = this.color;
+            ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI * 2); ctx.fill();
+            
+            let grad = ctx.createRadialGradient(-this.radius*0.3, -this.radius*0.3, 0, 0, 0, this.radius);
+            grad.addColorStop(0, 'rgba(255,255,255,0.5)'); grad.addColorStop(0.5, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(0,0,0,0.6)');
+            ctx.fillStyle = grad;
+            ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            let wGrad = ctx.createLinearGradient(this.radius*0.4, 0, this.radius*0.4+24, 0);
+            wGrad.addColorStop(0, '#cbd5e1'); wGrad.addColorStop(0.5, '#64748b'); wGrad.addColorStop(1, '#334155');
+            ctx.fillStyle = wGrad;
+            ctx.fillRect(this.radius * 0.4, -6 + bobbing, 24, 12); ctx.strokeRect(this.radius * 0.4, -6 + bobbing, 24, 12);
+
+        } else if (this.typeObj === BRAWLER_TYPES.COLT) {
+            // 赤い髪
+            ctx.fillStyle = '#b91c1c';
+            ctx.beginPath();
+            ctx.arc(-this.radius*0.3, 0, this.radius, Math.PI*0.4, Math.PI*1.6);
+            ctx.fill(); ctx.stroke();
+
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.moveTo(this.radius * 1.2, 0); ctx.lineTo(-this.radius * 0.6, this.radius * 0.9); ctx.lineTo(-this.radius * 0.6, -this.radius * 0.9);
+            ctx.closePath(); ctx.fill(); 
+            
+            let grad = ctx.createLinearGradient(-this.radius*0.6, -this.radius*0.9, this.radius*1.2, this.radius*0.9);
+            grad.addColorStop(0, 'rgba(255,255,255,0.5)'); grad.addColorStop(0.5, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(0,0,0,0.6)');
+            ctx.fillStyle = grad; ctx.fill(); ctx.stroke();
+            
+            let wGrad = ctx.createLinearGradient(0, -16, 0, 16);
+            wGrad.addColorStop(0, '#cbd5e1'); wGrad.addColorStop(0.5, '#64748b'); wGrad.addColorStop(1, '#1e293b');
+            ctx.fillStyle = wGrad;
+            ctx.fillRect(this.radius * 0.2, -16 + bobbing, 16, 8); ctx.fillRect(this.radius * 0.2, 8 + bobbing, 16, 8);
+            ctx.strokeRect(this.radius * 0.2, -16 + bobbing, 16, 8); ctx.strokeRect(this.radius * 0.2, 8 + bobbing, 16, 8);
+
+        } else if (this.typeObj === BRAWLER_TYPES.BULL) {
+            // リーゼント
+            ctx.fillStyle = '#111827';
+            ctx.beginPath(); ctx.ellipse(-this.radius*0.8, 0, this.radius*0.4, this.radius*0.8, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+            ctx.fillStyle = this.color;
+            ctx.fillRect(-this.radius*0.9, -this.radius, this.radius*1.8, this.radius*2);
+            
+            let grad = ctx.createLinearGradient(-this.radius*0.9, -this.radius, this.radius*0.9, this.radius);
+            grad.addColorStop(0, 'rgba(255,255,255,0.4)'); grad.addColorStop(0.5, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(0,0,0,0.7)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(-this.radius*0.9, -this.radius, this.radius*1.8, this.radius*2); ctx.strokeRect(-this.radius*0.9, -this.radius, this.radius*1.8, this.radius*2);
+            
+            let hornGrad = ctx.createLinearGradient(0, -this.radius*1.6, 0, -this.radius);
+            hornGrad.addColorStop(0, '#fef08a'); hornGrad.addColorStop(1, '#a16207');
+            ctx.fillStyle = hornGrad;
+            ctx.beginPath(); ctx.moveTo(-this.radius*0.4, -this.radius); ctx.lineTo(0, -this.radius*1.6); ctx.lineTo(this.radius*0.4, -this.radius); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(-this.radius*0.4, this.radius); ctx.lineTo(0, this.radius*1.6); ctx.lineTo(this.radius*0.4, this.radius); ctx.fill(); ctx.stroke();
+            
+            let wGrad = ctx.createLinearGradient(this.radius*0.6, 0, this.radius*0.6+26, 0);
+            wGrad.addColorStop(0, '#94a3b8'); wGrad.addColorStop(0.3, '#475569'); wGrad.addColorStop(1, '#0f172a');
+            ctx.fillStyle = wGrad;
+            ctx.fillRect(this.radius * 0.6, -9 + bobbing, 26, 18); ctx.strokeRect(this.radius * 0.6, -9 + bobbing, 26, 18);
+
+        } else if (this.typeObj === BRAWLER_TYPES.BROCK) {
+            // Brock (球体＋サングラス)
+            ctx.fillStyle = this.color;
+            ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI * 2); ctx.fill();
+            let grad = ctx.createRadialGradient(-this.radius*0.3, -this.radius*0.3, 0, 0, 0, this.radius);
+            grad.addColorStop(0, 'rgba(255,255,255,0.5)'); grad.addColorStop(1, 'rgba(0,0,0,0.6)');
+            ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            // サングラス
+            ctx.fillStyle = '#000';
+            ctx.fillRect(this.radius*0.2, -this.radius*0.6, 10, 6);
+            ctx.fillRect(this.radius*0.2, this.radius*0.1, 10, 6);
+
+            // ロケットランチャー
+            ctx.fillStyle = '#0284c7';
+            ctx.fillRect(-this.radius*0.2, -12 + bobbing, 35, 14);
+            ctx.strokeRect(-this.radius*0.2, -12 + bobbing, 35, 14);
+
+        } else if (this.typeObj === BRAWLER_TYPES.PRIMO) {
+            // Primo (筋肉質の逆三角形マスク)
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.moveTo(-this.radius, -this.radius*0.8);
+            ctx.lineTo(this.radius*1.2, 0);
+            ctx.lineTo(-this.radius, this.radius*0.8);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+            
+            // マスクの模様
+            ctx.fillStyle = '#facc15'; // 黄色い十字など
+            ctx.fillRect(this.radius*0.4, -this.radius*0.4, 4, this.radius*0.8);
+
+        } else if (this.typeObj === BRAWLER_TYPES.CROW) {
+            // Crow (カラス)
+            ctx.fillStyle = '#1f2937';
+            ctx.beginPath(); ctx.arc(0, 0, this.radius*0.9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            
+            // くちばし
+            ctx.fillStyle = '#eab308';
+            ctx.beginPath();
+            ctx.moveTo(this.radius*0.6, -5);
+            ctx.lineTo(this.radius*1.4, 0);
+            ctx.lineTo(this.radius*0.6, 5);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+
+        // 光を反射するような目
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(this.radius * 0.4, -this.radius * 0.3, 4, 0, Math.PI*2); ctx.arc(this.radius * 0.4, this.radius * 0.3, 4, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.beginPath(); ctx.arc(this.radius * 0.5, -this.radius * 0.3, 2, 0, Math.PI*2); ctx.arc(this.radius * 0.5, this.radius * 0.3, 2, 0, Math.PI*2); ctx.fill();
+
+        ctx.restore();
+
+        // --- UI (名前・HP) ---
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.fillStyle = 'white'; ctx.font = '12px Arial'; ctx.textAlign = 'center';
+        // ジャンプ中は少し上に表示をずらす
+        let uiOffsetY = this.isJumping ? -this.jumpHeight : 0;
+        ctx.translate(0, uiOffsetY);
+
+        ctx.fillText(this.name, 0, -this.radius - 20);
+
+        let barW = 40; let barH = 6;
+        ctx.fillStyle = 'black'; ctx.fillRect(-barW/2, -this.radius - 15, barW, barH);
+        ctx.fillStyle = this.isPlayer ? '#3b82f6' : '#ef4444';
+        ctx.fillRect(-barW/2, -this.radius - 15, barW * (this.hp / this.maxHp), barH);
+        
+        if (this.isPlayer) {
+            let ammoW = 40; let ammoH = 4;
+            ctx.fillStyle = 'black'; ctx.fillRect(-ammoW/2, -this.radius - 6, ammoW, ammoH);
+            ctx.fillStyle = '#f59e0b';
+            let slotW = (ammoW / this.maxAmmo) - 1;
+            for(let i=0; i<this.maxAmmo; i++) {
+                if (i < this.ammo) {
+                    ctx.fillRect(-ammoW/2 + i*(slotW+1), -this.radius - 6, slotW, ammoH);
+                } else if (i === this.ammo) {
+                    let ratio = this.reloadTimer / this.reloadTime;
+                    ctx.fillRect(-ammoW/2 + i*(slotW+1), -this.radius - 6, slotW * ratio, ammoH);
+                }
+            }
+        }
+        ctx.restore();
+    }
+}
+
+class Projectile {
+    constructor(x, y, angle, owner, isSuper, opt = {}) {
+        this.x = x; this.y = y; this.angle = angle; this.owner = owner; this.isSuper = isSuper;
+        this.hitTargets = [];
+        
+        this.isExplosive = opt.isExplosive || false;
+        this.isPoisonous = opt.isPoisonous || false;
+        this.isPiercing = opt.isPiercing || isSuper; // 必殺技は基本貫通（爆発以外）
+
+        if (isSuper) {
+            this.speed = opt.speed || 12; this.radius = opt.radius || 15; this.damage = opt.damage || 1500;
+            this.color = '#facc15'; this.maxLife = opt.maxLife || 50;
+        } else {
+            this.speed = opt.speed || 15; this.radius = opt.radius || 6; this.damage = opt.damage || 400;
+            this.color = owner.color; this.maxLife = opt.maxLife || 20; 
+        }
+        
+        this.vx = Math.cos(angle) * this.speed; this.vy = Math.sin(angle) * this.speed;
+        this.life = 0; this.toDestroy = false;
+        
+        for(let i=0; i<3; i++) particles.push(new Particle(this.x, this.y, '#fef08a', 3));
+    }
+
+    update(dt) {
+        this.x += this.vx * (dt/(1000/60)); this.y += this.vy * (dt/(1000/60));
+        this.life++;
+        let explode = false;
+
+        if (this.life > this.maxLife) { 
+            this.toDestroy = true; 
+            explode = true; 
+        } else {
+            if (!this.isPiercing && !this.isExplosive) {
+                // 通常弾の壁衝突
+                for (let w of walls) {
+                    if (circleRectCollide(this.x, this.y, this.radius, w.x, w.y, w.w, w.h)) {
+                        this.toDestroy = true;
+                        explode = true;
+                        for(let i=0; i<5; i++) particles.push(new Particle(this.x, this.y, '#94a3b8', 2));
+                        break;
+                    }
+                }
+            } else if (this.isExplosive && !this.isSuper) {
+                // 爆発弾の壁衝突
+                 for (let w of walls) {
+                    if (circleRectCollide(this.x, this.y, this.radius, w.x, w.y, w.w, w.h)) {
+                        this.toDestroy = true;
+                        explode = true;
+                        break;
+                    }
+                }
+            } else if (this.isSuper && !this.isExplosive) {
+                // 貫通弾による壁破壊
+                for (let i = walls.length - 1; i >= 0; i--) {
+                    let w = walls[i];
+                    if (circleRectCollide(this.x, this.y, this.radius, w.x, w.y, w.w, w.h)) {
+                        if (w.x > 0 && w.x < MAP_W - TILE_SIZE && w.y > 0 && w.y < MAP_H - TILE_SIZE) {
+                            walls.splice(i, 1);
+                            for(let j=0; j<10; j++) particles.push(new Particle(w.x + w.w/2, w.y + w.h/2, '#94a3b8', 4));
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!this.toDestroy) {
+            for (let b of brawlers) {
+                if (b.team !== this.owner.team && !b.isDead && !b.isJumping) {
+                    if (!this.hitTargets.includes(b.id) && distance(this.x, this.y, b.x, b.y) < this.radius + b.radius) {
+                        
+                        if (this.isExplosive) {
+                            this.toDestroy = true;
+                            explode = true;
+                            break;
+                        }
+
+                        b.takeDamage(this.damage, this.owner);
+                        if (this.isPoisonous) {
+                            b.poisonedTicks = 4;
+                            b.poisonDamageTimer = 0;
+                        }
+                        this.hitTargets.push(b.id);
+                        
+                        if (this.owner.isPlayer && !this.isSuper) {
+                            this.owner.superCharge = Math.min(this.owner.maxSuper, this.owner.superCharge + 20);
+                            updateSuperUI();
+                        }
+                        
+                        for(let i=0; i<4; i++) particles.push(new Particle(this.x, this.y, this.color, 4));
+                        if (!this.isPiercing) { this.toDestroy = true; break; }
+                    }
+                }
+            }
+        }
+
+        if (explode && this.isExplosive) {
+            createExplosion(this.x, this.y, this.isSuper ? 120 : 80, this.damage, this.isSuper, this.owner);
+        }
+    }
+
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle);
+
+        ctx.shadowBlur = this.isSuper ? 25 : 12;
+        ctx.shadowColor = this.color;
+
+        if (this.isExplosive) {
+            // ロケット
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(-8, -4, 16, 8);
+            ctx.fillStyle = '#000';
+            ctx.fillRect(-8, -4, 4, 8);
+        } else if (this.isPoisonous) {
+            // ダガー
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.moveTo(10, 0);
+            ctx.lineTo(-5, -4);
+            ctx.lineTo(-5, 4);
+            ctx.fill();
+        } else {
+            // 通常の光る弾
+            ctx.fillStyle = '#fff';
+            ctx.beginPath(); ctx.arc(0, 0, this.radius * 0.6, 0, Math.PI*2); ctx.fill();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = this.color;
+            ctx.globalAlpha = 0.8;
+            ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI*2); ctx.fill();
+        }
+        
+        ctx.restore();
+        
+        if (this.isSuper && !this.isExplosive) {
+            particles.push(new Particle(this.x, this.y, '#fef08a', 2, 0.4));
+        } else if (this.isExplosive) {
+            particles.push(new Particle(this.x, this.y, '#fb923c', 3, 0.2)); 
+        } else if (this.isPoisonous) {
+            particles.push(new Particle(this.x, this.y, '#4ade80', 2, 0.3));
+        }
+    }
+}
+
+class Particle {
+    constructor(x, y, color, size = 3, lifeSpeed = 0.05) {
+        this.x = x; this.y = y; this.color = color; this.size = size;
+        let angle = Math.random() * Math.PI * 2; let speed = Math.random() * 2 + 1;
+        this.vx = Math.cos(angle) * speed; this.vy = Math.sin(angle) * speed;
+        this.life = 1; this.lifeSpeed = lifeSpeed;
+    }
+    update(dt) {
+        this.x += this.vx * (dt/(1000/60)); this.y += this.vy * (dt/(1000/60));
+        this.life -= this.lifeSpeed * (dt/(1000/60));
+    }
+    draw(ctx) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = this.color;
+        ctx.fillStyle = this.color; 
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+    }
+}
+
+class FloatingText {
+    constructor(text, x, y, color) {
+        this.text = text; this.x = x + (Math.random()-0.5)*20; this.y = y; this.color = color; this.life = 1;
+    }
+    update(dt) {
+        this.y -= 1 * (dt/(1000/60)); this.life -= 0.02 * (dt/(1000/60));
+    }
+    draw(ctx) {
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.fillStyle = this.color; ctx.font = 'bold 16px Arial';
+        ctx.strokeStyle = 'black'; ctx.lineWidth = 3;
+        ctx.strokeText(this.text, this.x, this.y); ctx.fillText(this.text, this.x, this.y);
+        ctx.globalAlpha = 1.0;
+    }
+}
+
+function createFloatingText(text, x, y, color) {
+    floatingTexts.push(new FloatingText(text, x, y, color));
+}
+
+// --- ゲームロジック ---
+
+function startGame(typeId) {
+    document.getElementById('char-select').classList.add('hidden');
+    document.getElementById('ui-layer').classList.remove('hidden');
+    
+    let typeObj = BRAWLER_TYPES.SHELLY;
+    if(typeId === 1) typeObj = BRAWLER_TYPES.COLT;
+    if(typeId === 2) typeObj = BRAWLER_TYPES.BULL;
+    if(typeId === 3) typeObj = BRAWLER_TYPES.BROCK;
+    if(typeId === 4) typeObj = BRAWLER_TYPES.PRIMO;
+    if(typeId === 5) typeObj = BRAWLER_TYPES.CROW;
+    
+    initGame(typeObj);
+    matchState = 'PLAYING';
+}
+
+function initGame(playerTypeObj) {
+    brawlers = [];
+    projectiles = [];
+    particles = [];
+    floatingTexts = [];
+    brawlerIdCounter = 0;
+    
+    initMap();
+    
+    safeZoneWidth = MAP_W;
+    safeZoneHeight = MAP_H;
+    gameTime = 0;
+    
+    let types = [BRAWLER_TYPES.SHELLY, BRAWLER_TYPES.COLT, BRAWLER_TYPES.BULL, BRAWLER_TYPES.BROCK, BRAWLER_TYPES.PRIMO, BRAWLER_TYPES.CROW];
+    
+    // AIキャラが均等に出現するようにプールを作成してシャッフル
+    let botTypes = [];
+    for (let i = 0; i < 9; i++) {
+        botTypes.push(types[i % types.length]);
+    }
+    for (let i = botTypes.length - 1; i > 0; i--) {
+        let j = Math.floor(Math.random() * (i + 1));
+        [botTypes[i], botTypes[j]] = [botTypes[j], botTypes[i]];
+    }
+    
+    // 10人のスポーン位置を円形に計算
+    let spawnRadius = Math.min(MAP_W, MAP_H) * 0.4;
+    let cx = MAP_W / 2;
+    let cy = MAP_H / 2;
+
+    for (let i = 0; i < 10; i++) {
+        let angle = (Math.PI * 2 / 10) * i;
+        let spawnX = cx + Math.cos(angle) * spawnRadius;
+        let spawnY = cy + Math.sin(angle) * spawnRadius;
+        
+        spawnX += (Math.random() - 0.5) * 100;
+        spawnY += (Math.random() - 0.5) * 100;
+        spawnX = clamp(spawnX, TILE_SIZE * 2, MAP_W - TILE_SIZE * 2);
+        spawnY = clamp(spawnY, TILE_SIZE * 2, MAP_H - TILE_SIZE * 2);
+
+        if (i === 0) {
+            playerBrawler = new Brawler(spawnX, spawnY, i, true, playerTypeObj, "You");
+            brawlers.push(playerBrawler);
+        } else {
+            let botType = botTypes.pop();
+            brawlers.push(new Brawler(spawnX, spawnY, i, false, botType, `Bot ${i}`));
+        }
+    }
+    
+    updateSuperUI();
+    document.getElementById('alive-score').innerText = 10;
+}
+
+function checkWinCondition() {
+    let aliveCount = brawlers.filter(b => !b.isDead).length;
+    document.getElementById('alive-score').innerText = aliveCount;
+    
+    if (matchState === 'PLAYING') {
+        if (playerBrawler.isDead) {
+            endGame(aliveCount + 1); 
+        } else if (aliveCount === 1) {
+            endGame(1);
+        }
+    }
+}
+
+function updateSuperUI() {
+    let btn = document.getElementById('super-btn');
+    let percent = document.getElementById('super-percent');
+    
+    if(!playerBrawler || playerBrawler.isDead) return;
+    
+    let ratio = playerBrawler.superCharge / playerBrawler.maxSuper;
+    percent.innerText = Math.floor(ratio * 100) + '%';
+    
+    if (ratio >= 1) {
+        btn.classList.remove('opacity-50', 'bg-gray-800/80', 'border-gray-600', 'border-yellow-200', 'animate-pulse');
+        btn.classList.add('opacity-100', 'bg-yellow-500');
+        
+        if (superMode) {
+            btn.classList.add('border-white');
+            btn.style.boxShadow = "0 0 20px #fff";
+        } else {
+            btn.classList.add('border-yellow-200', 'animate-pulse');
+            btn.style.boxShadow = "0 0 15px #facc15";
+        }
+    } else {
+        superMode = false;
+        btn.classList.add('opacity-50', 'bg-gray-800/80', 'border-gray-600');
+        btn.classList.remove('opacity-100', 'bg-yellow-500', 'animate-pulse', 'border-yellow-200', 'border-white');
+        btn.style.boxShadow = "none";
+    }
+}
+
+function endGame(rank) {
+    if (matchState === 'END') return;
+    matchState = 'END';
+    
+    let screen = document.getElementById('result-screen');
+    let title = document.getElementById('result-title');
+    let desc = document.getElementById('result-desc');
+    
+    let trophyChange = 0;
+    if (rank === 1) trophyChange = 13;
+    else if (rank === 2) trophyChange = 10;
+    else if (rank === 3) trophyChange = 8;
+    else if (rank === 4) trophyChange = 6;
+    else if (rank === 5) trophyChange = 4;
+    else if (rank === 6) trophyChange = 2;
+    else if (rank === 7) trophyChange = -2;
+    else if (rank === 8) trophyChange = -4;
+    else if (rank === 9) trophyChange = -7;
+    else if (rank === 10) trophyChange = -10;
+    
+    totalTrophies += trophyChange;
+    if (totalTrophies < 0) totalTrophies = 0; 
+    localStorage.setItem('brawlTrophies', totalTrophies);
+    updateTrophyUI();
+    
+    screen.classList.remove('hidden');
+    
+    let sign = trophyChange >= 0 ? '+' : '';
+    let colorClass = trophyChange >= 0 ? 'text-yellow-400' : 'text-red-400';
+
+    if (rank === 1) {
+        title.innerText = "1st PLACE!";
+        title.className = "text-7xl font-black mb-4 team-score text-yellow-400 drop-shadow-[0_0_10px_#facc15]";
+        desc.innerHTML = `見事な勝利！<br><span class="${colorClass} font-bold text-4xl block mt-4 drop-shadow-md">🏆 トロフィー ${sign}${trophyChange}</span>`;
+    } else if (rank <= 5) {
+        title.innerText = `${rank}th PLACE`;
+        title.className = "text-7xl font-black mb-4 team-score text-gray-300 drop-shadow-[0_0_10px_#d1d5db]";
+        desc.innerHTML = `ナイスファイト！<br><span class="${colorClass} font-bold text-4xl block mt-4 drop-shadow-md">🏆 トロフィー ${sign}${trophyChange}</span>`;
+    } else {
+        title.innerText = `${rank}th PLACE`;
+        title.className = "text-7xl font-black mb-4 team-score text-red-500 drop-shadow-[0_0_10px_#ef4444]";
+        desc.innerHTML = `敗北...<br><span class="${colorClass} font-bold text-4xl block mt-4 drop-shadow-md">🏆 トロフィー ${sign}${trophyChange}</span>`;
+    }
+}
+
+// --- メインループ ---
+
+function update(dt) {
+    if (matchState === 'SELECT') return;
+
+    gameTime += dt;
+
+    if (matchState === 'PLAYING') {
+        if (gameTime > 10000) { 
+            let shrinkSpeed = 50; 
+            safeZoneWidth = Math.max(0, safeZoneWidth - shrinkSpeed * (dt/1000));
+            safeZoneHeight = Math.max(0, safeZoneHeight - shrinkSpeed * (dt/1000));
+        }
+    }
+
+    brawlers.forEach(b => b.update(dt));
+    
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+        let p = projectiles[i];
+        p.update(dt);
+        if (p.toDestroy) projectiles.splice(i, 1);
+    }
+    
+    for (let i = particles.length - 1; i >= 0; i--) {
+        particles[i].update(dt);
+        if (particles[i].life <= 0) particles.splice(i, 1);
+    }
+    
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        floatingTexts[i].update(dt);
+        if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+    }
+
+    if(playerBrawler && !playerBrawler.isDead) {
+        let targetCamX = playerBrawler.x - canvas.width / 2;
+        let targetCamY = playerBrawler.y - canvas.height / 2;
+        camera.x += (targetCamX - camera.x) * 0.1;
+        camera.y += (targetCamY - camera.y) * 0.1;
+    } else {
+        camera.x += (MAP_W/2 - canvas.width/2 - camera.x) * 0.05;
+        camera.y += (MAP_H/2 - canvas.height/2 - camera.y) * 0.05;
+    }
+
+    camera.x = clamp(camera.x, 0, MAP_W - canvas.width);
+    camera.y = clamp(camera.y, 0, MAP_H - canvas.height);
+    mouse.worldX = mouse.x + camera.x;
+    mouse.worldY = mouse.y + camera.y;
+}
+
+function draw() {
+    let bgGrad = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 0, canvas.width/2, canvas.height/2, Math.max(canvas.width, canvas.height));
+    bgGrad.addColorStop(0, '#9a6b42'); 
+    bgGrad.addColorStop(1, '#5c3a18'); 
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    ctx.translate(-camera.x, -camera.y);
+
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.lineWidth = 2;
+    let startCol = Math.max(0, Math.floor(camera.x / TILE_SIZE));
+    let endCol = Math.min(MAP_COLS, Math.ceil((camera.x + canvas.width) / TILE_SIZE));
+    for(let c = startCol; c <= endCol; c++) {
+        let x = c * TILE_SIZE;
+        ctx.beginPath(); ctx.moveTo(x, Math.max(0, camera.y)); ctx.lineTo(x, Math.min(MAP_H, camera.y + canvas.height)); ctx.stroke();
+    }
+    let startRow = Math.max(0, Math.floor(camera.y / TILE_SIZE));
+    let endRow = Math.min(MAP_ROWS, Math.ceil((camera.y + canvas.height) / TILE_SIZE));
+    for(let r = startRow; r <= endRow; r++) {
+        let y = r * TILE_SIZE;
+        ctx.beginPath(); ctx.moveTo(Math.max(0, camera.x), y); ctx.lineTo(Math.min(MAP_W, camera.x + canvas.width), y); ctx.stroke();
+    }
+
+    for (let w of walls) {
+        if (w.x + w.w < camera.x || w.x > camera.x + canvas.width || w.y + w.h < camera.y || w.y > camera.y + canvas.height) continue;
+        
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fillRect(w.x + 8, w.y + 8, w.w, w.h);
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(w.x, w.y, w.w, w.h * 0.25);
+        
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(w.x, w.y, w.w, 2);
+        ctx.fillRect(w.x, w.y, 2, w.h * 0.25);
+        
+        let wallGrad = ctx.createLinearGradient(w.x, w.y + w.h * 0.25, w.x, w.y + w.h);
+        wallGrad.addColorStop(0, '#94a3b8');
+        wallGrad.addColorStop(1, '#475569');
+        ctx.fillStyle = wallGrad;
+        ctx.fillRect(w.x, w.y + w.h * 0.25, w.w, w.h * 0.75);
+        
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(w.x, w.y, w.w, w.h);
+        ctx.beginPath(); ctx.moveTo(w.x, w.y + w.h * 0.25); ctx.lineTo(w.x + w.w, w.y + w.h * 0.25); ctx.stroke();
+    }
+
+    brawlers.sort((a, b) => a.y - b.y).forEach(b => b.draw(ctx));
+    projectiles.forEach(p => p.draw(ctx));
+    
+    for (let b of bushes) {
+        if (b.x + b.w < camera.x || b.x > camera.x + canvas.width || b.y + b.h < camera.y || b.y > camera.y + canvas.height) continue;
+        
+        let transparent = false;
+        if (playerBrawler && !playerBrawler.isDead && playerBrawler.x > b.x && playerBrawler.x < b.x + b.w && playerBrawler.y > b.y && playerBrawler.y < b.y + b.h) {
+            transparent = true;
+        }
+
+        // 落ちる影（四角形にして隙間をなくす）
+        if (!transparent) {
+            ctx.fillStyle = 'rgba(0,0,0,0.2)';
+            ctx.fillRect(b.x + 6, b.y + 6, b.w, b.h);
+        }
+
+        // 草むらベース（ブロック状にしてタイル同士を綺麗に繋げる）
+        ctx.fillStyle = transparent ? 'rgba(21, 128, 61, 0.4)' : '#15803d';
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        
+        // 草のハイライト（左上半分を明るくして立体感を出す）
+        ctx.fillStyle = transparent ? 'rgba(34, 197, 94, 0.5)' : '#22c55e';
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y + b.h);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(b.x + b.w, b.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // 葉っぱのディテール（小さな三角形でシャープな表現に）
+        ctx.fillStyle = transparent ? 'rgba(74, 222, 128, 0.6)' : '#4ade80';
+        ctx.beginPath();
+        let drawLeaf = (lx, ly) => {
+            ctx.moveTo(lx, ly);
+            ctx.lineTo(lx - 4, ly - 8);
+            ctx.lineTo(lx + 4, ly - 6);
+        };
+        // 葉をバランス良く配置
+        drawLeaf(b.x + 15, b.y + 25);
+        drawLeaf(b.x + 40, b.y + 45);
+        drawLeaf(b.x + 45, b.y + 15);
+        drawLeaf(b.x + 20, b.y + 55);
+        ctx.fill();
+    }
+
+    let sx = (MAP_W - safeZoneWidth) / 2;
+    let sy = (MAP_H - safeZoneHeight) / 2;
+    
+    ctx.save();
+    ctx.fillStyle = 'rgba(21, 128, 61, 0.6)'; 
+    ctx.beginPath();
+    ctx.rect(0, 0, MAP_W, MAP_H); 
+    ctx.rect(sx, sy, safeZoneWidth, safeZoneHeight); 
+    ctx.fill('evenodd'); 
+    
+    ctx.shadowBlur = 30;
+    ctx.shadowColor = '#4ade80';
+    ctx.strokeStyle = '#15803d';
+    ctx.lineWidth = 15;
+    ctx.strokeRect(sx, sy, safeZoneWidth, safeZoneHeight);
+    
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx, sy, safeZoneWidth, safeZoneHeight);
+    ctx.restore();
+
+    particles.forEach(p => p.draw(ctx));
+    floatingTexts.forEach(ft => ft.draw(ctx));
+
+    ctx.restore();
+    
+    if (touches.left.active) {
+        drawJoystick(touches.left.baseX, touches.left.baseY, touches.left.curX, touches.left.curY, '#60a5fa');
+    }
+    if (touches.right.active) {
+        drawJoystick(touches.right.baseX, touches.right.baseY, touches.right.curX, touches.right.curY, superMode ? '#facc15' : '#ef4444');
+    }
+}
+
+function drawJoystick(bx, by, cx, cy, color) {
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    
+    ctx.beginPath();
+    ctx.arc(bx, by, 60, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e293b';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+
+    let dx = cx - bx;
+    let dy = cy - by;
+    let dist = Math.hypot(dx, dy);
+    let maxDist = 60;
+    if (dist > maxDist) {
+        dx = (dx / dist) * maxDist;
+        dy = (dy / dist) * maxDist;
+    }
+    
+    ctx.beginPath();
+    ctx.arc(bx + dx, by + dy, 30, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    
+    ctx.restore();
+}
+
+function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    let dt = timestamp - lastTime;
+    lastTime = timestamp;
+
+    if (dt > 250) dt = 250;
+    accumulator += dt;
+
+    while (accumulator >= FIXED_DT) {
+        update(FIXED_DT);
+        accumulator -= FIXED_DT;
+    }
+
+    draw();
+    requestAnimationFrame(loop);
+}
+
+// 最初のマップを描画しておくためだけ（実際はstartGameで再生成）
+initMap();
+requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>
